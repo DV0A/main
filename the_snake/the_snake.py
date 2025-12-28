@@ -1,7 +1,6 @@
 from random import randint
 
 import pygame as pg
-
 # Константы для размеров поля и сетки:
 SCREEN_WIDTH, SCREEN_HEIGHT = 640, 480
 GRID_SIZE = 20
@@ -42,46 +41,44 @@ clock = pg.time.Clock()
 class GameObject:
     """Базовый класс для наследования."""
 
-    def __init__(self, position=None, body_color=None):
+    def __init__(self, body_color=None):
         """Инициализирует игровой объект."""
-        if position is None:
-            self.position = ((SCREEN_WIDTH // 2), (SCREEN_HEIGHT // 2))
-        else:
-            self.position = position
+        self.position = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
         self.body_color = body_color
 
-    def draw(self, surface):
+    def draw(self):
         """Отрисовывает объект на поверхности."""
-        pass
 
 
 class Apple(GameObject):
     """Класс яблока."""
 
-    def __init__(self):
+    def __init__(self, snake_position=None):
         """Инициализирует яблоко со случайной позицией."""
+        super().__init__(APPLE_COLOR)
         x = randint(0, GRID_WIDTH - 1) * GRID_SIZE
         y = randint(0, GRID_HEIGHT - 1) * GRID_SIZE
-        position = (x, y)
-
-        super().__init__(position, APPLE_COLOR)
+        self.position = (x, y)
+        self.randomize_position(snake_position)
 
     def draw(self, surface):
         """Отрисовывает яблоко на поверхности."""
         rect = pg.Rect(
-            self.position[0],
-            self.position[1],
-            GRID_SIZE,
-            GRID_SIZE
+            self.position,
+            (GRID_SIZE, GRID_SIZE)
         )
         pg.draw.rect(surface, self.body_color, rect)
         pg.draw.rect(surface, BORDER_COLOR, rect, 1)
 
-    def randomize_position(self):
+    def randomize_position(self, snake_position):
         """Устанавливает случайную позицию для яблока."""
         x = randint(0, GRID_WIDTH - 1) * GRID_SIZE
         y = randint(0, GRID_HEIGHT - 1) * GRID_SIZE
-        self.position = (x, y)
+        random_apple = (x, y)
+        if random_apple in snake_position:
+            self.randomize_position(snake_position)
+        else:
+            self.position = random_apple
 
 
 class Snake(GameObject):
@@ -89,30 +86,27 @@ class Snake(GameObject):
 
     def __init__(self):
         """Инициализирует змейку с начальной позицией."""
-        start_position = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
-        super().__init__(start_position, SNAKE_COLOR)
+        super().__init__(SNAKE_COLOR)
         self.length = 1
         self.direction = RIGHT
         self.next_direction = None
         self.last = None
-        head_rect = pg.Rect(
-            start_position[0],
-            start_position[1],
-            GRID_SIZE,
-            GRID_SIZE
-        )
-        self.body = [head_rect]
-        self.positions = [start_position]
+        self.positions = [self.position]
+
 
     def get_head_position(self):
         """Возвращает позицию головы змейки."""
-        return self.body[0].x, self.body[0].y
+        return self.positions[0]
 
     def draw(self, surface):
         """Отрисовывает змейку на поверхности."""
-        for segment in self.body:
-            pg.draw.rect(surface, self.body_color, segment)
-            pg.draw.rect(surface, BORDER_COLOR, segment, 1)
+        for segment in self.positions:
+            rect = pg.Rect(
+                segment,
+                (GRID_SIZE, GRID_SIZE)
+            )
+            pg.draw.rect(surface, self.body_color, rect)
+            pg.draw.rect(surface, BORDER_COLOR, rect, 1)
 
     def update_direction(self):
         """Обновляет направление движения змейки."""
@@ -124,44 +118,21 @@ class Snake(GameObject):
         """Перемещает змейку в заданном направлении."""
         self.update_direction()
 
-        head = self.body[0]
-        new_x = head.x + (self.direction[0] * GRID_SIZE)
-        new_y = head.y + (self.direction[1] * GRID_SIZE)
-
-        if new_x >= SCREEN_WIDTH:
-            new_x = 0
-        elif new_x < 0:
-            new_x = SCREEN_WIDTH - GRID_SIZE
-        if new_y >= SCREEN_HEIGHT:
-            new_y = 0
-        elif new_y < 0:
-            new_y = SCREEN_HEIGHT - GRID_SIZE
-
-        new_head = pg.Rect(new_x, new_y, GRID_SIZE, GRID_SIZE)
-
-        for segment in self.body:
-            if new_head.colliderect(segment):
-                self.reset()
-                return True
-
-        self.body.insert(0, new_head)
+        head_x, head_y = self.get_head_position()
+        direct_x, direct_y = self.direction
+        new_x = (head_x + (direct_x * GRID_SIZE)) % SCREEN_WIDTH
+        new_y = (head_y + (direct_y * GRID_SIZE)) % SCREEN_HEIGHT
+        if (new_x, new_y) in self.positions:
+            self.reset()
         self.positions.insert(0, (new_x, new_y))
         if not grow:
-            self.last = self.body.pop()
-            self.positions.pop()
+            self.last = self.positions.pop()
         else:
             self.length += 1
 
     def reset(self):
         """Сбрасывает змейку в начальное состояние."""
-        start_position = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
-        self.body = [pg.Rect(
-            start_position[0],
-            start_position[1],
-            GRID_SIZE,
-            GRID_SIZE
-        )]
-        self.positions = [start_position]
+        self.positions = [(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)]
         self.length = 1
         self.direction = RIGHT
         self.next_direction = None
@@ -173,7 +144,7 @@ def handle_keys(snake):
         if event.type == pg.QUIT:
             pg.quit()
             raise SystemExit
-        elif event.type == pg.KEYDOWN:
+        if event.type == pg.KEYDOWN:
             if event.key == pg.K_UP and snake.direction != DOWN:
                 snake.next_direction = UP
             elif event.key == pg.K_DOWN and snake.direction != UP:
@@ -182,22 +153,6 @@ def handle_keys(snake):
                 snake.next_direction = LEFT
             elif event.key == pg.K_RIGHT and snake.direction != LEFT:
                 snake.next_direction = RIGHT
-
-
-def update_game_state(snake, apple):
-    """Обновление состояния игры."""
-    head_rect = snake.body[0]
-    apple_rect = pg.Rect(
-        apple.position[0],
-        apple.position[1],
-        GRID_SIZE,
-        GRID_SIZE
-    )
-    if head_rect.colliderect(apple_rect):
-        snake.move(grow=True)
-        apple.randomize_position()
-    else:
-        snake.move(grow=False)
 
 
 def render(screen, apple, snake):
@@ -213,11 +168,16 @@ def main():
     pg.init()
 
     snake = Snake()
-    apple = Apple()
+    apple = Apple(snake.positions)
     while True:
         # Обработка событий
         handle_keys(snake)
-        update_game_state(snake, apple)
+        snake.update_direction()
+        if snake.get_head_position() == apple.position:
+            snake.move(grow=True)
+            apple.randomize_position(snake.position)
+        else:
+            snake.move()
         render(screen, apple, snake)
         clock.tick(SPEED)
 
