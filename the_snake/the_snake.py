@@ -1,6 +1,7 @@
 from random import randint
 
 import pygame as pg
+
 # Константы для размеров поля и сетки:
 SCREEN_WIDTH, SCREEN_HEIGHT = 640, 480
 GRID_SIZE = 20
@@ -53,13 +54,10 @@ class GameObject:
 class Apple(GameObject):
     """Класс яблока."""
 
-    def __init__(self, snake_position=None):
+    def __init__(self, snake_positions=None):
         """Инициализирует яблоко со случайной позицией."""
         super().__init__(APPLE_COLOR)
-        x = randint(0, GRID_WIDTH - 1) * GRID_SIZE
-        y = randint(0, GRID_HEIGHT - 1) * GRID_SIZE
-        self.position = (x, y)
-        self.randomize_position(snake_position)
+        self.randomize_position(snake_positions if snake_positions else [])
 
     def draw(self, surface):
         """Отрисовывает яблоко на поверхности."""
@@ -70,15 +68,15 @@ class Apple(GameObject):
         pg.draw.rect(surface, self.body_color, rect)
         pg.draw.rect(surface, BORDER_COLOR, rect, 1)
 
-    def randomize_position(self, snake_position):
+    def randomize_position(self, snake_positions):
         """Устанавливает случайную позицию для яблока."""
-        x = randint(0, GRID_WIDTH - 1) * GRID_SIZE
-        y = randint(0, GRID_HEIGHT - 1) * GRID_SIZE
-        random_apple = (x, y)
-        if random_apple in snake_position:
-            self.randomize_position(snake_position)
-        else:
-            self.position = random_apple
+        while True:
+            x = randint(0, GRID_WIDTH - 1) * GRID_SIZE
+            y = randint(0, GRID_HEIGHT - 1) * GRID_SIZE
+            new_position = (x, y)
+            if new_position not in snake_positions:
+                self.position = new_position
+                break
 
 
 class Snake(GameObject):
@@ -92,7 +90,6 @@ class Snake(GameObject):
         self.next_direction = None
         self.last = None
         self.positions = [self.position]
-
 
     def get_head_position(self):
         """Возвращает позицию головы змейки."""
@@ -122,9 +119,10 @@ class Snake(GameObject):
         direct_x, direct_y = self.direction
         new_x = (head_x + (direct_x * GRID_SIZE)) % SCREEN_WIDTH
         new_y = (head_y + (direct_y * GRID_SIZE)) % SCREEN_HEIGHT
-        if (new_x, new_y) in self.positions:
+        new_position = (new_x, new_y)
+        if new_position in self.positions:
             self.reset()
-        self.positions.insert(0, (new_x, new_y))
+        self.positions.insert(0, new_position)
         if not grow:
             self.last = self.positions.pop()
         else:
@@ -172,10 +170,10 @@ def main():
     while True:
         # Обработка событий
         handle_keys(snake)
-        snake.update_direction()
-        if snake.get_head_position() == apple.position:
+        head_pos = snake.get_head_position()
+        if head_pos == apple.position:
             snake.move(grow=True)
-            apple.randomize_position(snake.position)
+            apple.randomize_position(snake.positions)
         else:
             snake.move()
         render(screen, apple, snake)
